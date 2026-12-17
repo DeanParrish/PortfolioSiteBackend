@@ -5,9 +5,13 @@ const MongoClient = require("mongodb").MongoClient;
 const req = require("request");
 
 // Connect
+// Both the native driver and mongoose authenticate as the same user.
+const mongoUri =
+  "mongodb://" + encodeURIComponent(process.env.MONGO_USER) + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin";
+
 const connection = (closure) => {
   return MongoClient.connect(
-    "mongodb://"+ process.env.MONGO_USER + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin",
+    mongoUri,
     { useNewUrlParser: true },
     (err, client) => {
       if (err) return console.log(err);
@@ -18,8 +22,6 @@ const connection = (closure) => {
 
 var admin = require("firebase-admin");
 console.log("MONGO_ENV: " + process.env.MONGO_ENV);
-console.log("MONGO_USR: " + process.env.MONGO_USER);
-console.log("MONGO_PASS " + process.env.MONGO_PASS);
 
 admin.initializeApp({
   credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_CREDS)),
@@ -44,7 +46,7 @@ let response = {
 
 var mongoose = require("mongoose");
 mongoose.Promise = global.Promise;
-mongoose.connect("mongodb://" + process.env.MONGO_ENV + ":27017/test", {
+mongoose.connect(mongoUri, {
   useNewUrlParser: true,
   useUnifiedTopology: true,
 });

@@ -1,18 +1,60 @@
-version: "3.4"
+# Whole stack: Caddy (HTTPS reverse proxy) -> Node API -> MongoDB.
+# Only Caddy publishes ports. Put a filled-in .env (see .env.example) next to
+# this file, then run: docker compose up -d
+name: portfolio
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
-       backend-app:
-           container_name: test-backend
-           image: ghcr.io/deanparrish/portfoliositebackend     
-           restart: always
-           build: .
-           ports:
-             - "2001:3000"
-           links:
-             - mongo
-       mongo:
-             container_name: mongo
-             image: mongo
-             volumes:
-               - ./data:/data/db
-             ports:
-               - '27017:27017'
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    logging: *logging
+
+  api:
+    image: ghcr.io/deanparrish/portfoliositebackend:${TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_ENV: mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+    logging: *logging
+
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:?set MONGO_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASS:?set MONGO_PASS in .env}
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  mongo_data:
