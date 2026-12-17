@@ -2,27 +2,28 @@ const express = require("express");
 const router = express.Router();
 const MongoClient = require("mongodb").MongoClient;
 
-const req = require("request");
 
 // Connect
+// One shared client; the driver manages its own connection pool.
+const mongoClient = new MongoClient(
+  "mongodb://" + process.env.MONGO_USER + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin"
+);
+const mongoClientReady = mongoClient.connect();
+
 const connection = (closure) => {
-  return MongoClient.connect(
-    "mongodb://"+ process.env.MONGO_USER + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin",
-    { useNewUrlParser: true },
-    (err, client) => {
-      if (err) return console.log(err);
-      closure(client.db());
-    }
-  );
+  mongoClientReady
+    .then((client) => closure(client.db()))
+    .catch((err) => console.log(err));
 };
 
-var admin = require("firebase-admin");
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 console.log("MONGO_ENV: " + process.env.MONGO_ENV);
 console.log("MONGO_USR: " + process.env.MONGO_USER);
 console.log("MONGO_PASS " + process.env.MONGO_PASS);
 
-admin.initializeApp({
-  credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_CREDS)),
+initializeApp({
+  credential: cert(JSON.parse(process.env.FIREBASE_CREDS)),
 });
 
 
@@ -43,11 +44,7 @@ let response = {
 };
 
 var mongoose = require("mongoose");
-mongoose.Promise = global.Promise;
-mongoose.connect("mongodb://" + process.env.MONGO_ENV + ":27017/test", {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-});
+mongoose.connect("mongodb://" + process.env.MONGO_ENV + ":27017/test");
 
 var userSchema = new mongoose.Schema({
   firstName: String,
@@ -66,8 +63,7 @@ var User = mongoose.model("customerInfo", userSchema);
 
 // Get users
 router.get("/users", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -95,8 +91,7 @@ router.get("/users", (req, res) => {
 });
 
 router.post("/insertuser", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -127,8 +122,7 @@ router.post("/insertuser", (req, res) => {
 });
 
 router.put("/updatecustomer/:id", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -158,8 +152,7 @@ router.put("/updatecustomer/:id", (req, res) => {
 });
 
 router.post("/deletecustomer/:id", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -209,8 +202,7 @@ router.get("/recipes", (req, res) => {
       .toArray()
       .then((recipes) => {
         if (req.header("Authorization") != null) {
-          admin
-            .auth()
+          getAuth()
             .verifyIdToken(req.header("Authorization"))
             .then(
               (decodedToken) => {
@@ -254,8 +246,7 @@ router.get("/recipes", (req, res) => {
 });
 
 router.get("/userrecipes/:id", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -286,8 +277,7 @@ router.get("/userrecipes/:id", (req, res) => {
 });
 
 router.post("/insertrecipe", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
@@ -318,8 +308,7 @@ router.post("/insertrecipe", (req, res) => {
 });
 
 router.put("/updaterecipe/:id", (req, res) => {
-  admin
-    .auth()
+  getAuth()
     .verifyIdToken(req.header("Authorization"))
     .then(
       (result) => {
