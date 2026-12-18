@@ -23,8 +23,22 @@ const connection = (closure) => {
 var admin = require("firebase-admin");
 console.log("MONGO_ENV: " + process.env.MONGO_ENV);
 
+// Firebase service-account key. Preferred: a JSON file mounted into the
+// container (FIREBASE_CREDS_PATH, set by docker compose to the Compose secret).
+// Fallback: the key's JSON inline in FIREBASE_CREDS.
+const loadFirebaseCreds = () => {
+  const credsPath = process.env.FIREBASE_CREDS_PATH;
+  if (credsPath) {
+    return JSON.parse(require("fs").readFileSync(credsPath, "utf8"));
+  }
+  if (process.env.FIREBASE_CREDS) {
+    return JSON.parse(process.env.FIREBASE_CREDS);
+  }
+  throw new Error("Set FIREBASE_CREDS_PATH to the Firebase service-account key file");
+};
+
 admin.initializeApp({
-  credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_CREDS)),
+  credential: admin.credential.cert(loadFirebaseCreds()),
 });
 
 

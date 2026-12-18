@@ -33,6 +33,9 @@ services:
     env_file: .env
     environment:
       MONGO_ENV: mongo
+      FIREBASE_CREDS_PATH: /run/secrets/firebase_creds
+    secrets:
+      - firebase_creds
     depends_on:
       mongo:
         condition: service_healthy
@@ -53,6 +56,13 @@ services:
       retries: 5
       start_period: 20s
     logging: *logging
+
+secrets:
+  # Firebase service-account key file on the host, mounted read-only at
+  # /run/secrets/firebase_creds. It must be readable by uid 1000 (the
+  # container's node user), e.g. chmod 644 or chown 1000.
+  firebase_creds:
+    file: ${FIREBASE_CREDS_FILE:-./secrets/firebase-creds.json}
 
 volumes:
   caddy_data:

@@ -4,6 +4,8 @@
 *.env
 *firebase-adminsdk*.json
 auth_config.json
+secrets
+*firestore*.json
 
 # Local MongoDB data
 data
