@@ -1,0 +1,12 @@
+# Local development only. `docker compose` loads this file automatically when
+# it sits next to docker-compose.yml, so `docker compose up --build` builds the
+# API from this checkout instead of pulling it from GHCR.
+# The deploy job copies only docker-compose.yml to the server, so production
+# never sees this file and keeps pulling the published image.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: dockerfile
+    image: portfoliositebackend:local
+    pull_policy: build
