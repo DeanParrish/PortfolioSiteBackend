@@ -37,14 +37,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v2
         
-      - name: Create env file
-        run: |
-          touch .env
-          echo MONGO_ENV="mongo" >> .env
-          echo MONGO_USER=${{ secrets.MONGO_USER }} >> .env
-          echo MONGO_PASS=${{ secrets.MONGO_PASS }} >> .env
-          echo FIREBASE_CREDS=${{ secrets.FIREBASE_CREDS }} >> .env          
-          cat .env
+      # No .env is created here: secrets are never baked into the image.
+      # They live in a .env on the server and are passed in at runtime.
 
       # Install the cosign tool except on PR
       # https://github.com/sigstore/cosign-installer
@@ -76,14 +70,20 @@ jobs:
         uses: docker/metadata-action@98669ae865ea3cffbcbaa878cf57c20bbf1c6c38
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # "latest" tracks master (what the server's compose file pulls);
+          # sha-<commit> tags allow pinning or rolling back with TAG=sha-xxxxxxx.
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
+            type=sha
 
       # Build and push Docker image with Buildx (don't push on PR)
       # https://github.com/docker/build-push-action
       - name: Build and push Docker image
         id: build-and-push
         uses: docker/build-push-action@ad44023a93711e3deb337508980b4b5e9bcdc5dc
-        env:
-          FIREBASE_CREDS: ${{ secrets.FIREBASE_CREDS }}
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
@@ -102,3 +102,47 @@ jobs:
         # This step uses the identity token to provision an ephemeral certificate
         # against the sigstore community Fulcio instance.
         #run: cosign sign ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build-and-push.outputs.digest }}
+
+  # Copies the compose file and Caddyfile to the server, then pulls the new
+  # image and restarts. Runs only after a push to master, and only once the
+  # repository variable DEPLOY_ENABLED is set to "true" and these secrets exist:
+  #   DEPLOY_HOST         server hostname or IP
+  #   DEPLOY_USER         SSH user (in the docker group)
+  #   DEPLOY_SSH_KEY      private key for that user
+  #   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan <host>`
+  #   DEPLOY_PATH         directory on the server holding .env (e.g. /opt/portfolio)
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy compose files and restart
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          scp -i ~/.ssh/id_deploy docker-compose.yml Caddyfile "$TARGET:$DEPLOY_PATH/"
+          ssh -i ~/.ssh/id_deploy "$TARGET" \
+            "cd '$DEPLOY_PATH' && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f"

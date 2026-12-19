@@ -1,0 +1,41 @@
+# Caddy gets and renews the HTTPS certificate for {$DOMAIN} automatically.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# route keeps these rules in the written order: robots.txt, then bot and
+	# scanner blocking, then the API, then 404 for everything else.
+	route {
+		# Polite crawlers: this is an API, nothing here should be indexed.
+		respond /robots.txt "User-agent: *
+Disallow: /
+" 200
+
+		# Known SEO scrapers, AI training crawlers and scanners. Bad bots can fake
+		# their User-Agent, so this only filters the honest ones; add names as needed.
+		@badbots header_regexp User-Agent (?i)(AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|DataForSeoBot|PetalBot|Bytespider|GPTBot|CCBot|ClaudeBot|anthropic-ai|Amazonbot|meta-externalagent|Scrapy|zgrab|masscan|Nmap|Nikto|sqlmap)
+		respond @badbots 403
+
+		# Vulnerability scanners probing for files this app never serves.
+		@probes path *.php /wp-* /wordpress* /.env* /.git* /.aws* /phpmyadmin* /cgi-bin*
+		abort @probes
+
+		# The app only serves /api.
+		reverse_proxy /api/* {$API_UPSTREAM:api:3000}
+
+		respond 404
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

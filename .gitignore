@@ -64,3 +64,7 @@ data/collection-2-2749450820512011711.wt
 .gitignore
 .gitignore
 data/mongod.lock
+
+# Secret files mounted by docker compose
+secrets/
+*firestore*.json

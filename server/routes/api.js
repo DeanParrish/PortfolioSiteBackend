@@ -5,9 +5,13 @@ const MongoClient = require("mongodb").MongoClient;
 const req = require("request");
 
 // Connect
+// Both the native driver and mongoose authenticate as the same user.
+const mongoUri =
+  "mongodb://" + encodeURIComponent(process.env.MONGO_USER) + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin";
+
 const connection = (closure) => {
   return MongoClient.connect(
-    "mongodb://"+ process.env.MONGO_USER + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin",
+    mongoUri,
     { useNewUrlParser: true },
     (err, client) => {
       if (err) return console.log(err);
@@ -18,11 +22,23 @@ const connection = (closure) => {
 
 var admin = require("firebase-admin");
 console.log("MONGO_ENV: " + process.env.MONGO_ENV);
-console.log("MONGO_USR: " + process.env.MONGO_USER);
-console.log("MONGO_PASS " + process.env.MONGO_PASS);
+
+// Firebase service-account key. Preferred: a JSON file mounted into the
+// container (FIREBASE_CREDS_PATH, set by docker compose to the Compose secret).
+// Fallback: the key's JSON inline in FIREBASE_CREDS.
+const loadFirebaseCreds = () => {
+  const credsPath = process.env.FIREBASE_CREDS_PATH;
+  if (credsPath) {
+    return JSON.parse(require("fs").readFileSync(credsPath, "utf8"));
+  }
+  if (process.env.FIREBASE_CREDS) {
+    return JSON.parse(process.env.FIREBASE_CREDS);
+  }
+  throw new Error("Set FIREBASE_CREDS_PATH to the Firebase service-account key file");
+};
 
 admin.initializeApp({
-  credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_CREDS)),
+  credential: admin.credential.cert(loadFirebaseCreds()),
 });
 
 
@@ -44,7 +60,7 @@ let response = {
 
 var mongoose = require("mongoose");
 mongoose.Promise = global.Promise;
-mongoose.connect("mongodb://" + process.env.MONGO_ENV + ":27017/test", {
+mongoose.connect(mongoUri, {
   useNewUrlParser: true,
   useUnifiedTopology: true,
 });
