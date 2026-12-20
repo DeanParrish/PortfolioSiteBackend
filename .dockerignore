@@ -1,10 +1,31 @@
+# Secrets: supplied at runtime, never baked into the image
+.env
+.env.*
+*.env
+*firebase-adminsdk*.json
+auth_config.json
+secrets
+*firestore*.json
+
+# Local MongoDB data
+data
+
+# Dependencies are installed inside the image
+node_modules
+npm-debug.log
+
+# Repo and deployment files the image doesn't need
 .git
+.github
+.gitignore
+.dockerignore
+dockerfile
+docker-compose*.yml
+Caddyfile
 .firebase
 .editorconfig
-/node_modules
 /e2e
 /docs
-.gitignore
 dist
 *.zip
 *.md

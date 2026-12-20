@@ -4,11 +4,12 @@ const MongoClient = require("mongodb").MongoClient;
 
 
 // Connect
+// Both the native driver and mongoose authenticate as the same user.
+const mongoUri =
+  "mongodb://" + encodeURIComponent(process.env.MONGO_USER) + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin";
+
 // One shared client; the driver manages its own connection pool.
-const mongoClient = new MongoClient(
-  "mongodb://" + process.env.MONGO_USER + ":" + encodeURIComponent(process.env.MONGO_PASS) + "@" + process.env.MONGO_ENV + ":27017/test?authSource=admin"
-);
-const mongoClientReady = mongoClient.connect();
+const mongoClientReady = new MongoClient(mongoUri).connect();
 
 const connection = (closure) => {
   mongoClientReady
@@ -19,11 +20,23 @@ const connection = (closure) => {
 const { initializeApp, cert } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 console.log("MONGO_ENV: " + process.env.MONGO_ENV);
-console.log("MONGO_USR: " + process.env.MONGO_USER);
-console.log("MONGO_PASS " + process.env.MONGO_PASS);
+
+// Firebase service-account key. Preferred: a JSON file mounted into the
+// container (FIREBASE_CREDS_PATH, set by docker compose to the Compose secret).
+// Fallback: the key's JSON inline in FIREBASE_CREDS.
+const loadFirebaseCreds = () => {
+  const credsPath = process.env.FIREBASE_CREDS_PATH;
+  if (credsPath) {
+    return JSON.parse(require("fs").readFileSync(credsPath, "utf8"));
+  }
+  if (process.env.FIREBASE_CREDS) {
+    return JSON.parse(process.env.FIREBASE_CREDS);
+  }
+  throw new Error("Set FIREBASE_CREDS_PATH to the Firebase service-account key file");
+};
 
 initializeApp({
-  credential: cert(JSON.parse(process.env.FIREBASE_CREDS)),
+  credential: cert(loadFirebaseCreds()),
 });
 
 
@@ -44,7 +57,7 @@ let response = {
 };
 
 var mongoose = require("mongoose");
-mongoose.connect("mongodb://" + process.env.MONGO_ENV + ":27017/test");
+mongoose.connect(mongoUri);
 
 var userSchema = new mongoose.Schema({
   firstName: String,

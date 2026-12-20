@@ -1,19 +1,16 @@
-FROM node:24
+FROM node:24-slim
 
-# Create app directory
 WORKDIR /usr/src/app
+ENV NODE_ENV=production
 
-# Install app dependencies
-# A wildcard is used to ensure both package.json AND package-lock.json are copied
-# where available (npm@5+)
+# Install only production dependencies, exactly as pinned in package-lock.json
 COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
-RUN npm install
-# If you are building your code for production
-# RUN npm ci --only=production
+# Bundle app source. Secrets are never copied in: .env is excluded by
+# .dockerignore and supplied at runtime by docker compose (env_file).
+COPY --chown=node:node . .
 
-# Bundle app source
-COPY . .
-
+USER node
 EXPOSE 3000
 CMD [ "node", "server.js" ]
