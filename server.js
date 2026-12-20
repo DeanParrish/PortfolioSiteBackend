@@ -1,10 +1,9 @@
 const express = require("express");
-const bodyParser = require("body-parser");
 const path = require("path");
 const http = require("http");
 const app = express();
 const cors = require("cors");
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
 const whitelist = ["http://localhost:4200, http://localhost:5080"];
 
@@ -29,8 +28,8 @@ const corsOptionsDelegate = (req, callback) => {
 const api = require("./server/routes/api");
 
 // Parsers
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: false }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
 // // Angular DIST output folder
 // app.use(express.static(path.join(__dirname, "dist/my-test-angular-app")));
